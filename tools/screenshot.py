@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tab5 の画面をシリアル経由で PNG として保存する。
+"""Tab5 / SenseCAP Indicator D1 の画面をシリアル経由で PNG として保存する。
 
 ファームウェアに "screenshot" を送ると、M5GFX の createPng() で作った PNG が
 "SCREENSHOT:BEGIN <バイト数>" と "SCREENSHOT:END" に挟まれて返ってくる。
@@ -10,6 +10,8 @@
   python tools/screenshot.py /dev/cu.usbmodem101 docs/screenshot_mode.png \
       --reboot --wait-for "シリアルで時刻設定" --delay 1.0
 
+D1 は CH340 側のポートを指定する（例: /dev/cu.usbserial-110）。
+
 pyserial が必要（PlatformIO の Python 環境には同梱: ~/.platformio/penv/bin/python）。
 """
 import argparse
@@ -19,9 +21,18 @@ import time
 import zlib
 
 import serial
+from serial.tools import list_ports
 
 BEGIN = b"SCREENSHOT:BEGIN "
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def is_uart_bridge(port):
+    """D1 の CH340 のような USB シリアル変換か（ESP32 内蔵 USB ではないか）"""
+    for p in list_ports.comports():
+        if p.device == port:
+            return p.vid == 0x1A86
+    return False
 
 
 def open_port(port, reboot):
@@ -29,6 +40,15 @@ def open_port(port, reboot):
     s.port = port
     s.baudrate = 115200
     s.timeout = 0.2
+    if is_uart_bridge(port):
+        # 自動書き込み回路は DTR と RTS の片方だけが有効なときに働く。
+        # 両方有効（既定）のまま開けばリセットされない。再起動は RTS だけを有効にして行う
+        s.open()
+        if reboot:
+            s.dtr = False
+            time.sleep(0.1)
+            s.rts = False
+        return s
     if reboot:
         # ESP32-P4 の USB-Serial-JTAG は DTR=0 / RTS の変化でチップをリセットする
         s.dtr = False

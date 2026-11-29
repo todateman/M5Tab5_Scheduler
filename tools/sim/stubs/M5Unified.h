@@ -1,12 +1,18 @@
-// M5Unified の代わり。M5.Display は 1280x720 のスプライトで、ここに描かれた内容がスクリーンショットになる。
+// M5Unified の代わり。M5.Display は実機と同じサイズのスプライトで、ここに描かれた内容がスクリーンショットになる。
 #pragma once
 
 #include <M5GFX.h>
 #include "Arduino.h"
 
+#if defined(BOARD_SENSECAP_D1)
+constexpr int SIM_WIDTH = 480, SIM_HEIGHT = 480;
+#else
+constexpr int SIM_WIDTH = 1280, SIM_HEIGHT = 720;
+#endif
+
 class SimDisplay : public M5Canvas {
 public:
-  // 実機は縦置きパネルを rotation=3 で横向きにしているが、ここでは最初から 1280x720 で作る
+  // 実機は縦置きパネルを rotation=3 で横向きにしているが、ここでは最初から横向きのサイズで作る
   void setRotation(uint_fast8_t) {}
 };
 
@@ -33,7 +39,7 @@ struct SimM5 {
   SimConfig config() { return {}; }
   void begin(SimConfig) {
     Display.setColorDepth(16);
-    Display.createSprite(1280, 720);
+    Display.createSprite(SIM_WIDTH, SIM_HEIGHT);
   }
   // 予約されたタップを1回分の押下として出し、次の update で離す
   void update() {

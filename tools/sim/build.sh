@@ -3,6 +3,7 @@
 #
 #   ./tools/sim/build.sh            # ビルドして撮影（2026/10/24 13:50:00 の画面）
 #   ./tools/sim/build.sh "2026/10/25 12:40:00"
+#   ./tools/sim/build.sh "2026/10/25 12:40:00" d1   # SenseCAP Indicator D1（docs/d1/ に出力）
 #
 # 必要なもの: clang++、SDL2 のヘッダーとライブラリ（macOS は `brew install sdl2`）、
 #             一度 PlatformIO でビルドして .pio/libdeps に取得済みの M5GFX
@@ -11,7 +12,23 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SIM="$ROOT/tools/sim"
 OUT="$SIM/build"
-M5GFX=$(ls -d "$ROOT"/.pio/libdeps/*/M5GFX/src 2>/dev/null | head -n 1)
+TIME="${1:-2026/10/24 13:50:00}"
+BOARD="${2:-tab5}"
+
+case "$BOARD" in
+  tab5) DEFINE=BOARD_TAB5;        DOCS="$ROOT/docs" ;;
+  d1)   DEFINE=BOARD_SENSECAP_D1; DOCS="$ROOT/docs/d1" ;;
+  *)    echo "機種は tab5 か d1 を指定してください: $BOARD" >&2; exit 1 ;;
+esac
+
+# M5GFX はどちらの env のものでもよい（PC 用の部分だけを使う）
+M5GFX=""
+for env in esp32-p4 sensecap-d1; do
+  if [ -d "$ROOT/.pio/libdeps/$env/M5GFX/src" ]; then
+    M5GFX="$ROOT/.pio/libdeps/$env/M5GFX/src"
+    break
+  fi
+done
 SDL_PREFIX=$(brew --prefix sdl2 2>/dev/null || echo /usr/local)
 
 if [ -z "$M5GFX" ]; then
@@ -44,8 +61,8 @@ do
 done
 
 echo "compile src/main.cpp (tools/sim/sim_main.cpp)"
-clang++ $CXXFLAGS -I"$SIM/stubs" "$SIM/sim_main.cpp" "$OUT"/lib/*.o \
-  -L"$SDL_PREFIX/lib" -lSDL2 -o "$OUT/tab5_sim"
+clang++ $CXXFLAGS -DSIM_BUILD -D$DEFINE -I"$SIM/stubs" "$SIM/sim_main.cpp" "$OUT"/lib/*.o \
+  -L"$SDL_PREFIX/lib" -lSDL2 -o "$OUT/${BOARD}_sim"
 
-mkdir -p "$ROOT/docs"
-"$OUT/tab5_sim" "$ROOT/docs" "$ROOT/microsd" "${1:-2026/10/24 13:50:00}"
+mkdir -p "$DOCS"
+"$OUT/${BOARD}_sim" "$DOCS" "$ROOT/microsd" "$TIME"
