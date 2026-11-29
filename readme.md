@@ -33,7 +33,7 @@ M5Stack Tab5（ESP32-P4）上で、SDカードからCSV形式のスケジュー�
 
 ## 必要なハードウェア
 
-- M5Stack Tab5
+- M5Stack Tab5、または Seeed SenseCAP Indicator D1（→ [SenseCAP Indicator D1 で使う](#sensecap-indicator-d1-で使う)）
 - microSDカード（schedule.csv 配置用）
 
 ---
@@ -138,6 +138,7 @@ SDカード初期化 → スケジュール読み込み
 brew install sdl2                 # 初回のみ（macOS）
 ./tools/sim/build.sh              # docs/screenshot_*.png を出力
 ./tools/sim/build.sh "2026/10/25 12:40:00"   # 表示する時刻を指定
+./tools/sim/build.sh "2026/10/24 13:50:00" d1   # SenseCAP Indicator D1（docs/d1/ に出力）
 ```
 
 M5GFX は PlatformIO が取得した `.pio/libdeps` のものを使うため、先に一度 `pio run` でビルドしておいてください。
@@ -152,6 +153,64 @@ M5GFX は PlatformIO が取得した `.pio/libdeps` のものを使うため、�
 ~/.platformio/penv/bin/python tools/screenshot.py /dev/cu.usbmodem101 docs/screenshot_mode.png \
     --reboot --wait-for "シリアルで時刻設定" --delay 1.0
 ```
+
+---
+
+## SenseCAP Indicator D1 で使う
+
+| メイン画面 | 起動モード選択 | 時刻設定 |
+| --- | --- | --- |
+| ![D1 メイン画面](docs/d1/screenshot_main.png) | ![D1 起動モード選択画面](docs/d1/screenshot_mode.png) | ![D1 時刻設定画面](docs/d1/screenshot_timeset.png) |
+
+### Tab5 との違い
+
+| 項目 | Tab5 | D1 |
+| --- | --- | --- |
+| 画面 | 1280x720 | 480x480（進行中は最大2件、次の予定は1件ずつ） |
+| 時計 | RTC（RX8130CE） | ESP32 の内部時計。**電源を切る・リセットすると時刻は消える**ため、Wi-Fi で同期するか起動時に手動で設定する |
+| microSD | ESP32 に直結 | RP2040 に接続。RP2040 用ファームウェアが UART で ESP32 に送る |
+| SD がないとき | エラー表示 | 前回読み込んだ内容（内蔵フラッシュに保存）を使う |
+| Wi-Fi 設定の SSID | `M5Tab5_Setup` | `SenseCAP_Setup` |
+
+ヘッダーの「SD」は 緑 = SD から読み込み、橙 = 内蔵の保存データを使用、赤 = どちらも読めない。
+
+### 書き込み
+
+D1 は ESP32-S3 と RP2040 のそれぞれに書き込みます。**出荷時のファームウェアは上書きされます**（戻し方は後述）。
+env を指定しない `pio run` は Tab5 が対象なので、必ず `-e` を付けてください。
+
+```sh
+# ESP32-S3（CH340 のポート）
+pio run -e sensecap-d1 -t upload --upload-port /dev/cu.usbserial-110
+
+# RP2040（usbmodem のポート）
+pio run -e sensecap-d1-rp2040 -t upload --upload-port /dev/cu.usbmodem1201
+
+# 任意: SD を使わず、microsd/ の内容を ESP32 の内蔵フラッシュへ書き込む
+pio run -e sensecap-d1 -t uploadfs --upload-port /dev/cu.usbserial-110
+```
+
+### 出荷時のファームウェアへ戻す
+
+書き込む前に ESP32 の 8MB を退避しておくと、完全に元へ戻せます（Wi-Fi のパスワードなどを含むため取り扱いに注意）。
+
+```sh
+esptool --port /dev/cu.usbserial-110 -b 230400 read-flash 0 0x800000 backup.bin    # 退避
+esptool --port /dev/cu.usbserial-110 -b 460800 write-flash 0 backup.bin            # 復元
+```
+
+読み取りが途中で失敗する場合は、1MB ずつに分けて読み取ってください。
+RP2040 は [Seeed の公式 uf2](https://github.com/Seeed-Solution/SenseCAP_Indicator_RP2040/releases) を BOOTSEL モードで書き込みます。
+
+### コードの構成
+
+| 場所 | 内容 |
+| --- | --- |
+| `src/main.cpp` | 共通の処理（画面遷移・予定・時刻） |
+| `src/board/` | 機種依存部（画面・タッチ・時計・ストレージ・Wi-Fi） |
+| `src/ui/` | 画面サイズごとのレイアウトと描画 |
+| `src/rp2040/` | D1 の RP2040 用ファームウェア |
+| `include/d1_link.h` | D1 の ESP32 ⇔ RP2040 間の UART プロトコル |
 
 ---
 
@@ -181,9 +240,13 @@ M5GFX は PlatformIO が取得した `.pio/libdeps` のものを使うため、�
 | NTP同期失敗 | Wi-Fi接続後もインターネット疎通を確認 |
 | タッチが反応しない | M5Unified >= 0.2.17 / M5GFX >= 0.2.22 が必要（platformio.iniを確認） |
 | 画面が一瞬水色になる / ログに `underrun happens` | PSRAM 200MHz が必要。pioarduino 55.03.39 以降の `esp32-p4-evboard`（PSRAM 200MHz のビルド済みライブラリ）を使う。`custom_sdkconfig` を指定するとライブラリ再ビルドが走りビルドに失敗するため指定しない |
+| D1:「RP2040応答なし」 | RP2040 に `sensecap-d1-rp2040` を書き込んだか確認（出荷時のファームウェアでは応答しない） |
+| D1: タッチ位置を調べたい | `-DD1_TOUCH_LOG` を build_flags に足すと、押した座標がシリアルに出る |
 
 ---
 
 ## ライセンス
 
 MIT License
+
+`src/board/d1_st7701s.h` は Espressif / Seeed の BSP に由来し、Apache License 2.0 です。

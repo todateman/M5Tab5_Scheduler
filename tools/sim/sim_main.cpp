@@ -1,7 +1,7 @@
 // src/main.cpp をそのまま PC 上で動かし、各画面の擬似スクリーンショットを PNG で保存する。
 //
 //   tools/sim/build.sh を参照
-//   ./tools/sim/build/tab5_sim [出力ディレクトリ] [SDカードのディレクトリ] ["YYYY/MM/DD HH:MM:SS"]
+//   ./tools/sim/build/{tab5,d1}_sim [出力ディレクトリ] [SDカードのディレクトリ] ["YYYY/MM/DD HH:MM:SS"]
 //
 // 起動 → モード選択（Wi-Fi をタップ）→ 起動完了 → メイン画面 → 時刻設定（「戻る」をタップ）
 // の順に実際の setup()/loop() を進め、それぞれの画面を撮影する。
@@ -46,7 +46,7 @@ void onDelay(uint32_t ms) {
       if (modeStart == 0) modeStart = millis();
       if (millis() - modeStart >= 1000) {           // カウントダウンが少し進んだところ
         saveScreenshot("screenshot_mode.png");
-        sim::tap(160 + 230, 170 + 150);             // 「Wi-Fi接続」カード
+        sim::tap(R_MODE_WIFI.x + R_MODE_WIFI.w / 2, R_MODE_WIFI.y + R_MODE_WIFI.h / 2);  // 「Wi-Fi接続」カード
         phase = WAIT_BOOT;
       }
       break;
@@ -66,7 +66,7 @@ void onDelay(uint32_t ms) {
     case WAIT_TIMESET:
       if (ms == 15) {
         saveScreenshot("screenshot_timeset.png");
-        sim::tap(288 + 120, 628 + 36);              // 「戻る」
+        sim::tap(BTN_TS_BACK.x + BTN_TS_BACK.w / 2, BTN_TS_BACK.y + BTN_TS_BACK.h / 2);  // 「戻る」
         phase = WAIT_RETURN;
       }
       break;
