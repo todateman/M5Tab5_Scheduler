@@ -24,6 +24,7 @@ M5Stack Tab5（ESP32-P4）上で、SDカードからCSV形式のスケジュー�
 - 視認性重視のライトテーマ・カード型UI（現在時刻 → 進行中 → 次の予定 の優先順で大きく表示）
 - 進行中の予定は最大3件（残り時間・進捗バー付き）、次の予定は2件ずつ表示（スクロールで全件確認可能）
 - シリアル経由でのRTC時刻手動設定にも対応
+- **時報と予定の音声読み上げ**（Tab5 のみ、ネットワーク不要 → [読み上げ](#読み上げtab5-のみ)）
 - **ちらつきのないスムーズな画面更新**
   - 描画はすべて全画面スプライト（オフスクリーンバッファ）に行い、変更した矩形だけをクリップして1回で転送
   - 毎秒の更新は秒表示の小領域のみ、時計と予定欄は分が変わったときのみ更新
@@ -47,6 +48,7 @@ M5Stack Tab5（ESP32-P4）上で、SDカードからCSV形式のスケジュー�
 | [WiFiManager](https://github.com/tzapu/WiFiManager) | ^2.0.17 | Wi-Fi設定ポータル |
 | [CSV_Parser](https://github.com/michalmonday/CSV-Parser-for-Arduino/) | ^1.4.1 | CSVファイル解析 |
 | [ArtronShop_RX8130CE](https://github.com/ArtronShop/ArtronShop_RX8130CE) | ^1.0.0 | RTC制御 |
+| [Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano) | v2.0.3（コミット固定） | 音声合成（Tab5 のみ） |
 
 > **注意**: M5Tab5 のタッチスクリーン（GT911）には M5Unified >= 0.2.17 / M5GFX >= 0.2.22 が必要です。
 
@@ -66,7 +68,11 @@ M5Stack Tab5（ESP32-P4）上で、SDカードからCSV形式のスケジュー�
    2025/6/8 14:00,2025/6/8 15:00,プレゼン
    ```
 
+   予定名を読み上げるには、`microsd/readings.csv` も同じ場所に置きます（→ [読み上げ](#読み上げtab5-のみ)）。
+
 2. **ビルド・アップロード**
+
+   読み上げの追加でアプリ領域を 6MB に広げたため、以前の版から更新するときは区画表も書き換わる方法（`pio run -t upload`）で書き込んでください。Wi-Fi の設定は残ります。
 
 3. **起動時のモード選択（タッチ操作）**
 
@@ -128,6 +134,46 @@ SDカード初期化 → スケジュール読み込み
 
 ---
 
+## 読み上げ（Tab5 のみ）
+
+[Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano) で、本体のスピーカーから読み上げます。
+
+| 種類 | 時刻 | 例 |
+| --- | --- | --- |
+| 時報 | 6時〜22時の毎正時 | 「9時です」 |
+| 予定の開始 | 開始時刻 | 「選手受付の時間です」 |
+| 予定の予告 | 開始の5分前 | 「選手受付の5分前です」 |
+
+- 同じ時刻に重なったときは、時報 → 開始 → 予告の順に読み上げます。
+- 画面右上の「読み上げ ON / OFF」で切り替えます。設定は電源を切っても残ります。
+- 時刻設定画面を開いている間に過ぎた分は、後から読み上げません。
+- 時報の時間帯と予告の時間は `src/speech.h`、音量は `src/board/board_tab5.h` の `SPEAKER_VOLUME`（0〜255）で変えられます。
+
+### 読み仮名（readings.csv）
+
+Koyori-TTS Nano は漢字を読めないため、SDカード直下の `/readings.csv` でかなに置き換えます。
+
+```csv
+word,reading
+選手受付,せんしゅうけつけ
+燃料供給,ねんりょうきょうきゅう
+計測,けいそく
+```
+
+- 予定名の一部にも効きます（上の例で「燃料供給・計測」も読めます）。重なる語は長いほうを優先します。
+- かな・カナ・英数字だけの予定名は登録不要です。
+- 読めない漢字が残る予定や、長すぎる予定（無音を含めて64音素を超える文）は「予定の時間です」と読み上げます。
+
+`schedule.csv` に新しい予定名を足したら、PC で読めるか確かめられます。音声は `tools/sim/build/speech/` に WAV で出力されます。
+
+```sh
+./tools/sim/build.sh speech
+```
+
+実機ではシリアルで `say 選手受付の、じかんです。` のように送ると、その場で読み上げます（`readings.csv` も適用されます）。
+
+---
+
 ## スクリーンショットの作成
 
 ### PC で擬似的に作成（実機不要）
@@ -141,7 +187,7 @@ brew install sdl2                 # 初回のみ（macOS）
 ./tools/sim/build.sh "2026/10/24 13:50:00" d1   # SenseCAP Indicator D1（docs/d1/ に出力）
 ```
 
-M5GFX は PlatformIO が取得した `.pio/libdeps` のものを使うため、先に一度 `pio run` でビルドしておいてください。
+M5GFX と KoyoriNano は PlatformIO が取得した `.pio/libdeps` のものを使うため、先に一度 `pio run` でビルドしておいてください。
 
 ### 実機の画面を保存
 
@@ -171,6 +217,7 @@ M5GFX は PlatformIO が取得した `.pio/libdeps` のものを使うため、�
 | microSD | ESP32 に直結 | RP2040 に接続。RP2040 用ファームウェアが UART で ESP32 に送る |
 | SD がないとき | エラー表示 | 前回読み込んだ内容（内蔵フラッシュに保存）を使う |
 | Wi-Fi 設定の SSID | `M5Tab5_Setup` | `SenseCAP_Setup` |
+| 読み上げ | あり | なし（スピーカーがないため） |
 
 ヘッダーの「SD」は 緑 = SD から読み込み、橙 = 内蔵の保存データを使用、赤 = どちらも読めない。
 
@@ -207,6 +254,7 @@ RP2040 は [Seeed の公式 uf2](https://github.com/Seeed-Solution/SenseCAP_Indi
 | 場所 | 内容 |
 | --- | --- |
 | `src/main.cpp` | 共通の処理（画面遷移・予定・時刻） |
+| `src/speech.h` | 時報と予定の読み上げ |
 | `src/board/` | 機種依存部（画面・タッチ・時計・ストレージ・Wi-Fi） |
 | `src/ui/` | 画面サイズごとのレイアウトと描画 |
 | `src/rp2040/` | D1 の RP2040 用ファームウェア |
@@ -221,6 +269,7 @@ RP2040 は [Seeed の公式 uf2](https://github.com/Seeed-Solution/SenseCAP_Indi
 | モード選択画面 — 左カード「Wi-Fi接続」 | Wi-Fiモードで起動 |
 | モード選択画面 — 右カード「スタンドアロン」 | スタンドアロンで起動 |
 | メイン画面 右上「時刻設定」 | 時刻設定画面を開く |
+| メイン画面 右上「読み上げ ON / OFF」 | 時報と予定の読み上げを切り替える（Tab5 のみ） |
 | メイン画面「次の予定」の「▲」 | 次の予定を上にスクロール |
 | メイン画面「次の予定」の「▼」 | 次の予定を下にスクロール |
 | 時刻設定画面 −/＋ ボタン | 各フィールドを増減（長押しで連続） |
@@ -240,6 +289,7 @@ RP2040 は [Seeed の公式 uf2](https://github.com/Seeed-Solution/SenseCAP_Indi
 | NTP同期失敗 | Wi-Fi接続後もインターネット疎通を確認 |
 | タッチが反応しない | M5Unified >= 0.2.17 / M5GFX >= 0.2.22 が必要（platformio.iniを確認） |
 | 画面が一瞬水色になる / ログに `underrun happens` | PSRAM 200MHz が必要。pioarduino 55.03.39 以降の `esp32-p4-evboard`（PSRAM 200MHz のビルド済みライブラリ）を使う。`custom_sdkconfig` を指定するとライブラリ再ビルドが走りビルドに失敗するため指定しない |
+| 予定名を読まず「予定の時間です」と言う | `/readings.csv` に読み仮名を登録（シリアルに「読み上げ失敗」と理由が出る） |
 | D1:「RP2040応答なし」 | RP2040 に `sensecap-d1-rp2040` を書き込んだか確認（出荷時のファームウェアでは応答しない） |
 | D1: タッチ位置を調べたい | `-DD1_TOUCH_LOG` を build_flags に足すと、押した座標がシリアルに出る |
 
@@ -250,3 +300,6 @@ RP2040 は [Seeed の公式 uf2](https://github.com/Seeed-Solution/SenseCAP_Indi
 MIT License
 
 `src/board/d1_st7701s.h` は Espressif / Seeed の BSP に由来し、Apache License 2.0 です。
+
+読み上げには Koyori-TTS Nano（話者: Koyori、合成音声）を使用しています。コードは Apache License 2.0、話者モデルと生成音声には [Koyori Model License 2.0](https://github.com/yossy79/Koyori-TTS-Nano/blob/main/LICENSE-model.md) と [Koyori Voice Terms 1.0](https://github.com/yossy79/Koyori-TTS-Nano/blob/main/speakers/koyori/NOTICE.md) が適用されます。
+ビルドしたファームウェアや書き込んだ機器を他の人に渡すときは、これらの規約と[第三者の表示](https://github.com/yossy79/Koyori-TTS-Nano/blob/main/THIRD_PARTY_NOTICES.md)を添えてください。生成した音声を素材として配布することは禁止されています。

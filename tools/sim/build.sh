@@ -4,9 +4,10 @@
 #   ./tools/sim/build.sh            # ビルドして撮影（2026/10/24 13:50:00 の画面）
 #   ./tools/sim/build.sh "2026/10/25 12:40:00"
 #   ./tools/sim/build.sh "2026/10/25 12:40:00" d1   # SenseCAP Indicator D1（docs/d1/ に出力）
+#   ./tools/sim/build.sh speech     # 読み上げの試験（音声は tools/sim/build/speech/ に出力）
 #
 # 必要なもの: clang++、SDL2 のヘッダーとライブラリ（macOS は `brew install sdl2`）、
-#             一度 PlatformIO でビルドして .pio/libdeps に取得済みの M5GFX
+#             一度 PlatformIO でビルドして .pio/libdeps に取得済みの M5GFX と KoyoriNano（Tab5 のみ）
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -14,6 +15,11 @@ SIM="$ROOT/tools/sim"
 OUT="$SIM/build"
 TIME="${1:-2026/10/24 13:50:00}"
 BOARD="${2:-tab5}"
+MAIN=sim_main
+if [ "$TIME" = speech ]; then
+  BOARD=tab5
+  MAIN=speech_test
+fi
 
 case "$BOARD" in
   tab5) DEFINE=BOARD_TAB5;        DOCS="$ROOT/docs" ;;
@@ -39,6 +45,17 @@ fi
 CFLAGS="-O2 -w -I$M5GFX -I$SDL_PREFIX/include"
 CXXFLAGS="$CFLAGS -std=c++17"
 
+# 音声合成は実機と同じものを使う（スピーカーへの出力だけ tools/sim/stubs で置き換える）
+KOYORI="$ROOT/.pio/libdeps/esp32-p4/KoyoriNano/src"
+KOYORI_SRCS=""
+if [ "$BOARD" = tab5 ]; then
+  if [ ! -d "$KOYORI" ]; then
+    echo "KoyoriNano が見つかりません。先に pio run -e esp32-p4 でビルドしてください" >&2
+    exit 1
+  fi
+  KOYORI_SRCS="$KOYORI/KoyoriNano.cpp $KOYORI/KoyoriVoice.cpp $KOYORI/koyori.cpp $KOYORI/frontend/reading.cpp"
+fi
+
 mkdir -p "$OUT/lib"
 for src in \
   lgfx/v1/LGFXBase.cpp lgfx/v1/LGFX_Sprite.cpp lgfx/v1/LGFX_Button.cpp lgfx/v1/lgfx_fonts.cpp \
@@ -60,9 +77,16 @@ do
   fi
 done
 
-echo "compile src/main.cpp (tools/sim/sim_main.cpp)"
-clang++ $CXXFLAGS -DSIM_BUILD -D$DEFINE -I"$SIM/stubs" "$SIM/sim_main.cpp" "$OUT"/lib/*.o \
-  -L"$SDL_PREFIX/lib" -lSDL2 -o "$OUT/${BOARD}_sim"
+echo "compile src/main.cpp (tools/sim/$MAIN.cpp)"
+# shellcheck disable=SC2086  # CXXFLAGS と KOYORI_SRCS は空白で分割する
+clang++ $CXXFLAGS -DSIM_BUILD -D$DEFINE -I"$SIM/stubs" -I"$KOYORI" "$SIM/$MAIN.cpp" $KOYORI_SRCS "$OUT"/lib/*.o \
+  -L"$SDL_PREFIX/lib" -lSDL2 -o "$OUT/${BOARD}_$MAIN"
+
+if [ "$MAIN" = speech_test ]; then
+  mkdir -p "$OUT/speech"
+  "$OUT/${BOARD}_$MAIN" "$OUT/speech" "$ROOT/microsd"
+  exit
+fi
 
 mkdir -p "$DOCS"
-"$OUT/${BOARD}_sim" "$DOCS" "$ROOT/microsd" "$TIME"
+"$OUT/${BOARD}_$MAIN" "$DOCS" "$ROOT/microsd" "$TIME"

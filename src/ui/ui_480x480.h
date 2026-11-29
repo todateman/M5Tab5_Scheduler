@@ -15,6 +15,7 @@ const Rect R_BOTTOM     = {12, 198, 456, 272};
 const Rect R_ONGOING    = {12, 198, 456, 152};
 const Rect R_FUTURE     = {12, 360, 456, 110};
 const Rect BTN_TIME_SET = {356, 4, 112, 40};
+const Rect BTN_VOICE    = {0, 0, 0, 0};       // スピーカーがないため表示しない
 const Rect BTN_UP       = {414, 367, 46, 46};
 const Rect BTN_DOWN     = {414, 418, 46, 46};
 const int  HEADER_TOUCH_PAD = 8;

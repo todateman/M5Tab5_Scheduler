@@ -290,6 +290,9 @@ static void drawStepButton(const Rect& b, bool plus, bool pressed) {
   if (plus) canvas.drawWideLine(cx, cy - 14, cx, cy + 14, 2.5f, fg);
 }
 
+//==================== 読み上げ ====================
+#include "speech.h"
+
 //==================== 画面レイアウト（機種別）====================
 #if defined(BOARD_SENSECAP_D1)
 #include "ui/ui_480x480.h"
@@ -499,6 +502,8 @@ void handleSerialTimeSet() {
         serialBuffer.trim();
         if (serialBuffer == "screenshot") {
           sendScreenshot();
+        } else if (serialBuffer.startsWith("say ")) {
+          speechSay(serialBuffer.c_str() + 4);
         } else if (sscanf(serialBuffer.c_str(), "%d/%d/%d %d:%d:%d",
                    &year, &month, &day, &hour, &minute, &second) == 6) {
 
@@ -660,6 +665,7 @@ void setup() {
   tzset();
 
   board::begin(C_BG);
+  speechBegin();
 
   canvas.setColorDepth(16);
   canvas.setPsram(true);
@@ -705,6 +711,7 @@ void setup() {
     bootStep(STEP_SD, board::storageCached() ? BOOT_WARN : BOOT_OK, board::storageDetail());
     bootStep(STEP_SCHEDULE, BOOT_RUNNING, "読み込み中…");
     loadSchedules();
+    speechLoadReadings();
 
     if (schedules.size() > 0) {
       bootStep(STEP_SCHEDULE, BOOT_OK, String(schedules.size()) + "件");
@@ -722,6 +729,7 @@ void setup() {
   Serial.println("YYYY/MM/DD HH:MM:SS");
   Serial.println("例: 2025/06/14 08:30:00");
   Serial.println("画面のスクリーンショット: screenshot（tools/screenshot.py で受信）");
+  if (board::HAS_SPEAKER) Serial.println("読み上げの確認: say 選手受付の、じかんです。");
 
   delay(2000); // 初期化結果を表示
 }
@@ -762,6 +770,10 @@ static void handleMainTouch() {
   if (BTN_TIME_SET.contains(td.x, td.y, HEADER_TOUCH_PAD)) {
     showTimeSetScreen();
     needFullRedraw = true;
+  } else if (board::HAS_SPEAKER && BTN_VOICE.contains(td.x, td.y, HEADER_TOUCH_PAD)) {
+    speechToggle();
+    renderHeader();
+    pushArea(R_HEADER.x, R_HEADER.y, R_HEADER.w, R_HEADER.h);
   } else if (BTN_UP.contains(td.x, td.y, ARROW_TOUCH_PAD)) {
     if (future_scroll_offset > 0) {
       future_scroll_offset--;
@@ -826,6 +838,9 @@ void loop() {
   needBottomRedraw = false;
   prevTimeValid    = time_valid;
   prevShownTime    = current_time;
+
+  // 描画の後に始める（分の変わり目の全体更新と音声合成の開始を重ねない）
+  speechTick(time_valid, t, current_time);
 
   delay(10);
 }

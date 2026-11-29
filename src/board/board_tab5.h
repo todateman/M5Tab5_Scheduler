@@ -13,8 +13,11 @@ namespace board {
 constexpr int SCREEN_WIDTH  = 1280;
 constexpr int SCREEN_HEIGHT = 720;
 constexpr bool HAS_RTC = true;
+constexpr bool HAS_SPEAKER = true;
+constexpr uint8_t SPEAKER_VOLUME = 128;   // 0〜255
 
 constexpr const char* SCHEDULE_FILE     = "/schedule.csv";
+constexpr const char* READINGS_FILE     = "/readings.csv";   // 読み上げ用の読み仮名
 constexpr const char* AP_NAME           = "M5Tab5_Setup";
 constexpr const char* BOOT_TITLE        = "Tab5 スケジュール";
 constexpr const char* CLOCK_NAME        = "RTC";
@@ -120,8 +123,8 @@ static bool storageBegin() {
 static bool storageCached() { return false; }
 static String storageDetail() { return sdMounted ? "OK" : "初期化失敗"; }
 
-static bool readCsv(String& out) {
-  File file = SD_MMC.open(SCHEDULE_FILE);
+static bool readFile(const char* path, String& out) {
+  File file = SD_MMC.open(path);
   if (!file) return false;
   while (file.available()) {
     out += (char)file.read();
@@ -129,6 +132,8 @@ static bool readCsv(String& out) {
   file.close();
   return true;
 }
+
+static bool readCsv(String& out) { return readFile(SCHEDULE_FILE, out); }
 
 //==================== Wi-Fi ====================
 static void wifiPrepare() {

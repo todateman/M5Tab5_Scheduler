@@ -30,11 +30,16 @@ struct SimTouch {
   SimTouchDetail getDetail() const { return current; }
 };
 
+struct SimSpeaker {
+  void setVolume(uint8_t) {}
+};
+
 struct SimConfig {};
 
 struct SimM5 {
   SimDisplay Display;
   SimTouch Touch;
+  SimSpeaker Speaker;
 
   SimConfig config() { return {}; }
   void begin(SimConfig) {
