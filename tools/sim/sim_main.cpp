@@ -1,7 +1,7 @@
 // src/main.cpp をそのまま PC 上で動かし、各画面の擬似スクリーンショットを PNG で保存する。
 //
 //   tools/sim/build.sh を参照
-//   ./tools/sim/build/{tab5,d1}_sim [出力ディレクトリ] [SDカードのディレクトリ] ["YYYY/MM/DD HH:MM:SS"]
+//   ./tools/sim/build/{tab5,d1}_sim_main [出力ディレクトリ] [SDカードのディレクトリ] ["YYYY/MM/DD HH:MM:SS"]
 //
 // 起動 → モード選択（Wi-Fi をタップ）→ 起動完了 → メイン画面 → 時刻設定（「戻る」をタップ）
 // の順に実際の setup()/loop() を進め、それぞれの画面を撮影する。

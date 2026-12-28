@@ -7,14 +7,17 @@
 #include <SD_MMC.h>
 #include <Wire.h>
 #include <ArtronShop_RX8130CE.h>
+#include <KoyoriNanoM5.h>
 
 namespace board {
 
 constexpr int SCREEN_WIDTH  = 1280;
 constexpr int SCREEN_HEIGHT = 720;
 constexpr bool HAS_RTC = true;
+constexpr uint8_t SPEAKER_VOLUME = 128;   // 0〜255
 
 constexpr const char* SCHEDULE_FILE     = "/schedule.csv";
+constexpr const char* READINGS_FILE     = "/readings.csv";   // 読み上げ用の読み仮名
 constexpr const char* AP_NAME           = "M5Tab5_Setup";
 constexpr const char* BOOT_TITLE        = "Tab5 スケジュール";
 constexpr const char* CLOCK_NAME        = "RTC";
@@ -120,8 +123,8 @@ static bool storageBegin() {
 static bool storageCached() { return false; }
 static String storageDetail() { return sdMounted ? "OK" : "初期化失敗"; }
 
-static bool readCsv(String& out) {
-  File file = SD_MMC.open(SCHEDULE_FILE);
+static bool readFile(const char* path, String& out) {
+  File file = SD_MMC.open(path);
   if (!file) return false;
   while (file.available()) {
     out += (char)file.read();
@@ -129,6 +132,21 @@ static bool readCsv(String& out) {
   file.close();
   return true;
 }
+
+static bool readCsv(String& out) { return readFile(SCHEDULE_FILE, out); }
+
+//==================== スピーカー ====================
+static KoyoriNanoM5 speaker;
+
+//--- I2C を使うため、clockBegin（Wire1）より前に呼ぶ ---
+static bool speakerBegin() {
+  if (!speaker.begin(false)) return false;
+  M5.Speaker.setVolume(SPEAKER_VOLUME);
+  return true;
+}
+
+static bool speakerCheck() { return true; }
+static void speakerChime() {}   // 声だけで十分聞こえるため鳴らさない
 
 //==================== Wi-Fi ====================
 static void wifiPrepare() {

@@ -11,6 +11,7 @@ const Rect R_BOTTOM     = {24, 352, 1232, 344};
 const Rect R_ONGOING    = {24, 352, 792, 344};
 const Rect R_FUTURE     = {832, 352, 424, 344};
 const Rect BTN_TIME_SET = {1088, 8, 168, 40};
+const Rect BTN_VOICE    = {888, 8, 176, 40};   // 時刻設定とはタッチ余白が重ならない間隔を空ける
 const Rect BTN_UP       = {1114, 366, 52, 52};
 const Rect BTN_DOWN     = {1180, 366, 52, 52};
 
@@ -156,6 +157,8 @@ static int drawChip(int xRight, const String& label, bool withDot, uint32_t dot)
   return x;
 }
 
+static void renderVoiceButton() { drawVoiceButton(BTN_VOICE, F_JP24); }
+
 static void renderHeader() {
   canvas.fillRect(R_HEADER.x, R_HEADER.y, R_HEADER.w, R_HEADER.h, C_BG);
   canvas.fillSmoothRoundRect(24, 14, 8, 28, 4, C_ACCENT);
@@ -163,7 +166,9 @@ static void renderHeader() {
 
   drawPillButton(BTN_TIME_SET, "時刻設定", C_ACCENT, C_WHITE, F_JP24, C_ACCENT);
 
-  int x = BTN_TIME_SET.x - 16;
+  renderVoiceButton();
+
+  int x = BTN_VOICE.x - 16;
   x = drawChip(x, String(schedules.size()) + "件", false, 0) - 10;
   x = drawChip(x, "Wi-Fi", true, standalone_mode ? C_MUTED : (wifi_ok ? C_LIVE : C_ERR)) - 10;
   x = drawChip(x, "SD", true, sdcard_ok ? C_LIVE : C_ERR) - 10;

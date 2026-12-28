@@ -4,6 +4,8 @@
 //   begin / update / touch / push / createPng … 画面とタッチ
 //   clockBegin / clockGet / clockSet / clockInitial … 時計
 //   storageBegin / storageCached / storageDetail / readCsv … schedule.csv の読み込み
+//   readFile … SD 直下のファイル（読み仮名）の読み込み
+//   speaker / speakerBegin / speakerCheck / speakerChime … 読み上げの出力先
 //   wifiPrepare … WiFi 開始前の準備
 #pragma once
 
