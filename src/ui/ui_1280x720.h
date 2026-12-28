@@ -157,6 +157,8 @@ static int drawChip(int xRight, const String& label, bool withDot, uint32_t dot)
   return x;
 }
 
+static void renderVoiceButton() { drawVoiceButton(BTN_VOICE, F_JP24); }
+
 static void renderHeader() {
   canvas.fillRect(R_HEADER.x, R_HEADER.y, R_HEADER.w, R_HEADER.h, C_BG);
   canvas.fillSmoothRoundRect(24, 14, 8, 28, 4, C_ACCENT);
@@ -164,9 +166,7 @@ static void renderHeader() {
 
   drawPillButton(BTN_TIME_SET, "時刻設定", C_ACCENT, C_WHITE, F_JP24, C_ACCENT);
 
-  if (!speechReady)  drawPillButton(BTN_VOICE, "読み上げ NG", C_CARD, C_ERR, F_JP24, C_ERR);
-  else if (speechOn) drawPillButton(BTN_VOICE, "読み上げ ON", C_ACCENT_BG, C_ACCENT, F_JP24, C_ACCENT);
-  else               drawPillButton(BTN_VOICE, "読み上げ OFF", C_CARD, C_SUB, F_JP24, C_BORDER);
+  renderVoiceButton();
 
   int x = BTN_VOICE.x - 16;
   x = drawChip(x, String(schedules.size()) + "件", false, 0) - 10;

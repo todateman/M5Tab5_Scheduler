@@ -7,13 +7,13 @@
 #include <SD_MMC.h>
 #include <Wire.h>
 #include <ArtronShop_RX8130CE.h>
+#include <KoyoriNanoM5.h>
 
 namespace board {
 
 constexpr int SCREEN_WIDTH  = 1280;
 constexpr int SCREEN_HEIGHT = 720;
 constexpr bool HAS_RTC = true;
-constexpr bool HAS_SPEAKER = true;
 constexpr uint8_t SPEAKER_VOLUME = 128;   // 0〜255
 
 constexpr const char* SCHEDULE_FILE     = "/schedule.csv";
@@ -134,6 +134,19 @@ static bool readFile(const char* path, String& out) {
 }
 
 static bool readCsv(String& out) { return readFile(SCHEDULE_FILE, out); }
+
+//==================== スピーカー ====================
+static KoyoriNanoM5 speaker;
+
+//--- I2C を使うため、clockBegin（Wire1）より前に呼ぶ ---
+static bool speakerBegin() {
+  if (!speaker.begin(false)) return false;
+  M5.Speaker.setVolume(SPEAKER_VOLUME);
+  return true;
+}
+
+static bool speakerCheck() { return true; }
+static void speakerChime() {}   // 声だけで十分聞こえるため鳴らさない
 
 //==================== Wi-Fi ====================
 static void wifiPrepare() {

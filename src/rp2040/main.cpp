@@ -1,5 +1,6 @@
 // SenseCAP Indicator D1 の RP2040 用ファームウェア。
-// microSD の schedule.csv を、ESP32-S3 からの要求に応じて UART で送る（プロトコルは include/d1_link.h）。
+// ESP32-S3 からの要求に応じて、microSD のファイルを UART で送り、読み上げの音声をブザーで鳴らす
+// （プロトコルは include/d1_link.h）。
 // SD カードへの書き込みは行わない。
 #include <Arduino.h>
 #include <SPI.h>
@@ -7,6 +8,7 @@
 #include <vector>
 
 #include "d1_link.h"
+#include "voice.h"
 
 constexpr int PIN_SD_SCK  = 10;
 constexpr int PIN_SD_MOSI = 11;
@@ -58,6 +60,9 @@ static void sendFile(const char* path) {
 
 static void handleLine(const String& line) {
   if (line.startsWith("GET /")) sendFile(line.c_str() + 4);
+  else if (line == "VOICE?")    Serial1.print("VOICE 1\n");
+  else if (line == "SAY 0")     voice::start(false);
+  else if (line == "SAY 1")     voice::start(true);
 }
 
 void setup() {
@@ -65,8 +70,10 @@ void setup() {
 
   Serial1.setTX(PIN_LINK_TX);
   Serial1.setRX(PIN_LINK_RX);
-  Serial1.setFIFOSize(256);
+  Serial1.setFIFOSize(1024);
   Serial1.begin(d1link::BAUD);
+
+  voice::begin();
 
   SPI1.setSCK(PIN_SD_SCK);
   SPI1.setTX(PIN_SD_MOSI);
@@ -92,7 +99,11 @@ struct LineReader {
 
 void loop() {
   static LineReader link, usb;
-  while (Serial1.available()) link.feed((char)Serial1.read());
+  while (Serial1.available()) {
+    if (voice::active) voice::feed((uint8_t)Serial1.read());
+    else               link.feed((char)Serial1.read());
+  }
+  if (voice::active) voice::update();
   while (Serial.available())  usb.feed((char)Serial.read());   // USB からも要求できる（動作確認用）
   delay(1);
 }

@@ -15,6 +15,7 @@
 #include "d1_config.h"
 #include "d1_st7701s.h"
 #include "d1_link.h"
+#include "d1_speaker.h"
 
 namespace board {
 
@@ -255,8 +256,7 @@ static void clockInitial(struct tm* t) {
 //==================== ストレージ（RP2040 経由の SD + LittleFS）====================
 enum class Fetch { OK, NO_SD, NO_FILE, BAD, NO_REPLY };
 
-constexpr const char* CACHE_FILE = "/schedule.csv";
-constexpr const char* CACHE_TMP  = "/schedule.tmp";
+constexpr const char* CACHE_TMP = "/cache.tmp";   // 内蔵フラッシュにも SD と同じ名前で保存する
 
 static String csvData;
 static bool   csvCached = false;
@@ -323,22 +323,22 @@ static bool csvLooksValid(const String& s) {
   return false;
 }
 
-static String cacheRead() {
+static String cacheRead(const char* path) {
   String s;
-  if (LittleFS.exists(CACHE_FILE)) {
-    File f = LittleFS.open(CACHE_FILE, "r");
+  if (LittleFS.exists(path)) {
+    File f = LittleFS.open(path, "r");
     if (f) { s = f.readString(); f.close(); }
   }
   return s;
 }
 
 //--- 途中で電源が切れても前回分が残るよう、一時ファイルに書いてから置き換える ---
-static bool cacheWrite(const String& s) {
+static bool cacheWrite(const char* path, const String& s) {
   File f = LittleFS.open(CACHE_TMP, "w");
   if (!f) return false;
   bool ok = f.print(s) == s.length();
   f.close();
-  return ok && LittleFS.rename(CACHE_TMP, CACHE_FILE);
+  return ok && LittleFS.rename(CACHE_TMP, path);
 }
 
 static bool storageBegin() {
@@ -362,13 +362,13 @@ static bool storageBegin() {
               : fetchResult == Fetch::NO_FILE ? "schedule.csvなし"
               : fetchResult == Fetch::BAD     ? "転送エラー" : "応答なし");
 
-  String saved = fs ? cacheRead() : String();
+  String saved = fs ? cacheRead(SCHEDULE_FILE) : String();
   if (fetchResult == Fetch::OK && csvLooksValid(csv)) {
     csvData = csv;
     if (!fs || csv == saved) {
       Serial.println("内蔵保存: 変更なし");
     } else {
-      Serial.println(cacheWrite(csv) ? "内蔵保存: 更新しました" : "内蔵保存: 書き込みに失敗しました");
+      Serial.println(cacheWrite(SCHEDULE_FILE, csv) ? "内蔵保存: 更新しました" : "内蔵保存: 書き込みに失敗しました");
     }
     return true;
   }
@@ -401,6 +401,41 @@ static bool readCsv(String& out) {
   if (!csvLooksValid(csvData)) return false;
   out = csvData;
   return true;
+}
+
+//--- SD から読めなければ、前回読めたときの内容を使う ---
+static bool readFile(const char* path, String& out) {
+  const String saved = cacheRead(path);
+  String text;
+  const bool sdReadable = fetchResult == Fetch::OK || fetchResult == Fetch::NO_FILE;
+  if (sdReadable && linkFetch(path, text) == Fetch::OK && text.length() > 0) {
+    if (text != saved) cacheWrite(path, text);
+    out = text;
+    return true;
+  }
+  out = saved;
+  return saved.length() > 0;
+}
+
+//==================== スピーカー（RP2040 のブザー）====================
+static D1Speaker speaker;
+
+static bool speakerBegin() { return true; }   // UART は storageBegin で開く
+static void speakerChime() { speaker.chime(); }
+
+//--- RP2040 のファームウェアが音声に対応しているか（storageBegin の後に呼ぶ）---
+static bool speakerCheck() {
+  if (fetchResult == Fetch::NO_REPLY) return false;
+  for (int i = 0; i < 3; i++) {
+    while (Serial2.available()) Serial2.read();
+    Serial2.print("\nVOICE?\n");
+    String line;
+    for (uint32_t start = millis(); millis() - start < 300;) {
+      if (linkReadLine(line, 100) && line == "VOICE 1") return true;
+    }
+  }
+  Serial.println("RP2040 のファームウェアが音声に対応していません（sensecap-d1-rp2040 を書き込んでください）");
+  return false;
 }
 
 //==================== Wi-Fi ====================

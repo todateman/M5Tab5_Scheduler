@@ -5,7 +5,14 @@
 #include "Arduino.h"
 #include "M5Unified.h"
 #include "SD_MMC.h"
+#include <KoyoriNano.h>
 #include "../../../src/board/d1_config.h"
+#include "../../../src/board/d1_voice.h"
+
+namespace sim {
+  inline std::vector<int16_t> pcm;            // 直前の1文について、ブザーに出る波形（モノラル）
+  constexpr uint32_t PCM_RATE = d1link::VOICE_RATE;
+}
 
 namespace board {
 
@@ -40,13 +47,36 @@ static void clockInitial(struct tm* t) { clockGet(t); }
 static bool storageBegin() { return true; }
 static bool storageCached() { return false; }
 static String storageDetail() { return "OK"; }
-static bool readCsv(String& out) {
-  File f = SD_MMC.open(SCHEDULE_FILE);
+static bool readFile(const char* path, String& out) {
+  File f = SD_MMC.open(path);
   if (!f) return false;
   while (f.available()) out += (char)f.read();
   f.close();
   return true;
 }
+static bool readCsv(String& out) { return readFile(SCHEDULE_FILE, out); }
+
+//--- 実機と同じ加工と圧縮を通し、RP2040 での頭打ちまで再現する ---
+class SimBuzzer : public KoyoriOutput {
+  D1VoiceFx fx_;
+  d1link::Adpcm codec_;
+public:
+  bool write(const int16_t* p, size_t n) override {
+    if (sim::pcm.empty()) { fx_.reset(); codec_ = d1link::Adpcm(); }
+    while (n--) fx_.push(*p++, [this](int16_t v) {
+      d1link::Adpcm decoder = codec_;
+      int out = decoder.decode(codec_.encode(v));
+      out = std::max(-d1link::VOICE_FULL, std::min(d1link::VOICE_FULL, out));
+      sim::pcm.push_back((int16_t)(out * 32767 / d1link::VOICE_FULL));
+    });
+    return true;
+  }
+};
+static SimBuzzer speaker;
+static bool speakerBegin() { return true; }
+static bool speakerCheck() { return true; }
+static void speakerChime() {}
+
 static void wifiPrepare() {}
 
 }  // namespace board

@@ -293,6 +293,12 @@ static void drawStepButton(const Rect& b, bool plus, bool pressed) {
 //==================== 読み上げ ====================
 #include "speech.h"
 
+static void drawVoiceButton(const Rect& b, const lgfx::IFont* font) {
+  if (!speechReady)  drawPillButton(b, "読み上げ NG", C_CARD, C_ERR, font, C_ERR);
+  else if (speechOn) drawPillButton(b, "読み上げ ON", C_ACCENT_BG, C_ACCENT, font, C_ACCENT);
+  else               drawPillButton(b, "読み上げ OFF", C_CARD, C_SUB, font, C_BORDER);
+}
+
 //==================== 画面レイアウト（機種別）====================
 #if defined(BOARD_SENSECAP_D1)
 #include "ui/ui_480x480.h"
@@ -711,7 +717,6 @@ void setup() {
     bootStep(STEP_SD, board::storageCached() ? BOOT_WARN : BOOT_OK, board::storageDetail());
     bootStep(STEP_SCHEDULE, BOOT_RUNNING, "読み込み中…");
     loadSchedules();
-    speechLoadReadings();
 
     if (schedules.size() > 0) {
       bootStep(STEP_SCHEDULE, BOOT_OK, String(schedules.size()) + "件");
@@ -723,13 +728,15 @@ void setup() {
     bootStep(STEP_SCHEDULE, BOOT_SKIP, "");
   }
 
+  speechSetup();
+
   // 使用方法の表示
   Serial.println("\n=== 時刻設定方法 ===");
   Serial.println("シリアルで以下の形式で時刻を送信してください:");
   Serial.println("YYYY/MM/DD HH:MM:SS");
   Serial.println("例: 2025/06/14 08:30:00");
   Serial.println("画面のスクリーンショット: screenshot（tools/screenshot.py で受信）");
-  if (board::HAS_SPEAKER) Serial.println("読み上げの確認: say 選手受付の、じかんです。");
+  Serial.println("読み上げの確認: say 選手受付の、じかんです。");
 
   delay(2000); // 初期化結果を表示
 }
@@ -770,10 +777,10 @@ static void handleMainTouch() {
   if (BTN_TIME_SET.contains(td.x, td.y, HEADER_TOUCH_PAD)) {
     showTimeSetScreen();
     needFullRedraw = true;
-  } else if (board::HAS_SPEAKER && BTN_VOICE.contains(td.x, td.y, HEADER_TOUCH_PAD)) {
+  } else if (BTN_VOICE.contains(td.x, td.y, HEADER_TOUCH_PAD)) {
     speechToggle();
-    renderHeader();
-    pushArea(R_HEADER.x, R_HEADER.y, R_HEADER.w, R_HEADER.h);
+    renderVoiceButton();
+    pushArea(BTN_VOICE.x, BTN_VOICE.y, BTN_VOICE.w, BTN_VOICE.h);
   } else if (BTN_UP.contains(td.x, td.y, ARROW_TOUCH_PAD)) {
     if (future_scroll_offset > 0) {
       future_scroll_offset--;

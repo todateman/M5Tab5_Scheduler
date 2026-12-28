@@ -1,14 +1,16 @@
 // 読み上げの試験。src/main.cpp の読み上げ処理を、実機と同じ音声合成ライブラリで PC 上で動かす。
 //
-//   ./tools/sim/build.sh speech
+//   ./tools/sim/build.sh speech       # Tab5
+//   ./tools/sim/build.sh speech d1    # D1（ブザー用の加工と圧縮を通した波形になる）
 //
 // ・microsd/schedule.csv のすべての予定名を、microsd/readings.csv の読みで合成できること
 // ・時報・開始・予告が正しい時刻に、正しい順で読み上げられること
-// 合成した音声は tools/sim/build/speech/*.wav に出力する（耳で確かめる用）。
+// 合成した音声は tools/sim/build/speech_{tab5,d1}/*.wav に出力する（耳で確かめる用）。
 
 #include "../../src/main.cpp"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace {
@@ -16,6 +18,7 @@ namespace {
 std::string wavDir;
 int failures = 0;
 int wavCount = 0;
+std::vector<double> levels;
 
 void check(bool ok, const std::string& what) {
   printf("%s %s\n", ok ? "OK " : "NG ", what.c_str());
@@ -27,7 +30,7 @@ void saveWav() {
   snprintf(name, sizeof(name), "/%03d.wav", ++wavCount);
   FILE* fp = fopen((wavDir + name).c_str(), "wb");
   if (!fp) { check(false, "WAV を書き込めません: " + wavDir + name); return; }
-  const uint32_t rate = 24000, bytes = sim::pcm.size() * 2, riff = bytes + 36, fmtLen = 16, byteRate = rate * 2;
+  const uint32_t rate = sim::PCM_RATE, bytes = sim::pcm.size() * 2, riff = bytes + 36, fmtLen = 16, byteRate = rate * 2;
   const uint16_t pcmFormat = 1, channels = 1, align = 2, bits = 16;
   fwrite("RIFF", 1, 4, fp); fwrite(&riff, 4, 1, fp); fwrite("WAVEfmt ", 1, 8, fp); fwrite(&fmtLen, 4, 1, fp);
   fwrite(&pcmFormat, 2, 1, fp); fwrite(&channels, 2, 1, fp); fwrite(&rate, 4, 1, fp); fwrite(&byteRate, 4, 1, fp);
@@ -46,7 +49,15 @@ std::vector<std::string> drain() {
     if (speechVoice.wait() && !sim::pcm.empty()) {
       spoken.push_back(speechCurrent.text);
       saveWav();
-      printf("    %03d.wav %4.1f秒 %s\n", wavCount, sim::pcm.size() / 24000.0, speechVoice.accent());
+#if defined(BOARD_SENSECAP_D1)
+      // ブザーで聞こえる音量を保ちつつ、歪ませすぎない範囲（実機で選んだ音は約0.6）
+      double sum = 0;
+      for (int16_t v : sim::pcm) sum += (double)v * v;
+      const double level = std::sqrt(sum / sim::pcm.size()) / 32767;
+      levels.push_back(level);
+      if (level < 0.45 || level > 0.72) check(false, "平均音量が範囲外: " + std::to_string(level));
+#endif
+      printf("    %03d.wav %4.1f秒 %s\n", wavCount, (double)sim::pcm.size() / sim::PCM_RATE, speechVoice.accent());
     }
   }
 }
@@ -76,7 +87,7 @@ int main(int argc, char** argv) {
   sdcard_ok = true;
   loadSchedules();
   speechBegin();
-  speechLoadReadings();
+  speechSetup();
   check(speechReady && !schedules.empty() && !speechReadings.empty(), "初期化");
 
   // すべての予定名（代わりの文に落ちないこと）
@@ -124,6 +135,12 @@ int main(int argc, char** argv) {
   speechToggle();
   check(drain() == std::vector<std::string>{ "よみあげを、オンにしました。" }, "読み上げをオンに戻す");
 
+  if (!levels.empty()) {
+    double sum = 0;
+    for (double v : levels) sum += v;
+    printf("平均音量: 平均 %.2f, 最小 %.2f, 最大 %.2f\n", sum / levels.size(),
+           *std::min_element(levels.begin(), levels.end()), *std::max_element(levels.begin(), levels.end()));
+  }
   printf("%s（失敗 %d 件）\n", failures ? "NG" : "すべて成功", failures);
   return failures ? 1 : 0;
 }

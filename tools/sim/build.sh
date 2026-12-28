@@ -4,10 +4,11 @@
 #   ./tools/sim/build.sh            # ビルドして撮影（2026/10/24 13:50:00 の画面）
 #   ./tools/sim/build.sh "2026/10/25 12:40:00"
 #   ./tools/sim/build.sh "2026/10/25 12:40:00" d1   # SenseCAP Indicator D1（docs/d1/ に出力）
-#   ./tools/sim/build.sh speech     # 読み上げの試験（音声は tools/sim/build/speech/ に出力）
+#   ./tools/sim/build.sh speech     # 読み上げの試験（音声は tools/sim/build/speech_tab5/ に出力）
+#   ./tools/sim/build.sh speech d1  # 同じく D1（speech_d1/ に出力）
 #
 # 必要なもの: clang++、SDL2 のヘッダーとライブラリ（macOS は `brew install sdl2`）、
-#             一度 PlatformIO でビルドして .pio/libdeps に取得済みの M5GFX と KoyoriNano（Tab5 のみ）
+#             一度 PlatformIO でビルドして .pio/libdeps に取得済みの M5GFX と KoyoriNano
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -17,7 +18,6 @@ TIME="${1:-2026/10/24 13:50:00}"
 BOARD="${2:-tab5}"
 MAIN=sim_main
 if [ "$TIME" = speech ]; then
-  BOARD=tab5
   MAIN=speech_test
 fi
 
@@ -46,15 +46,18 @@ CFLAGS="-O2 -w -I$M5GFX -I$SDL_PREFIX/include"
 CXXFLAGS="$CFLAGS -std=c++17"
 
 # 音声合成は実機と同じものを使う（スピーカーへの出力だけ tools/sim/stubs で置き換える）
-KOYORI="$ROOT/.pio/libdeps/esp32-p4/KoyoriNano/src"
-KOYORI_SRCS=""
-if [ "$BOARD" = tab5 ]; then
-  if [ ! -d "$KOYORI" ]; then
-    echo "KoyoriNano が見つかりません。先に pio run -e esp32-p4 でビルドしてください" >&2
-    exit 1
+KOYORI=""
+for env in esp32-p4 sensecap-d1; do
+  if [ -d "$ROOT/.pio/libdeps/$env/KoyoriNano/src" ]; then
+    KOYORI="$ROOT/.pio/libdeps/$env/KoyoriNano/src"
+    break
   fi
-  KOYORI_SRCS="$KOYORI/KoyoriNano.cpp $KOYORI/KoyoriVoice.cpp $KOYORI/koyori.cpp $KOYORI/frontend/reading.cpp"
+done
+if [ -z "$KOYORI" ]; then
+  echo "KoyoriNano が見つかりません。先に PlatformIO でビルドしてください" >&2
+  exit 1
 fi
+KOYORI_SRCS="$KOYORI/KoyoriNano.cpp $KOYORI/KoyoriVoice.cpp $KOYORI/koyori.cpp $KOYORI/frontend/reading.cpp"
 
 mkdir -p "$OUT/lib"
 for src in \
@@ -79,12 +82,12 @@ done
 
 echo "compile src/main.cpp (tools/sim/$MAIN.cpp)"
 # shellcheck disable=SC2086  # CXXFLAGS と KOYORI_SRCS は空白で分割する
-clang++ $CXXFLAGS -DSIM_BUILD -D$DEFINE -I"$SIM/stubs" -I"$KOYORI" "$SIM/$MAIN.cpp" $KOYORI_SRCS "$OUT"/lib/*.o \
+clang++ $CXXFLAGS -DSIM_BUILD -D$DEFINE -I"$SIM/stubs" -I"$ROOT/include" -I"$KOYORI" "$SIM/$MAIN.cpp" $KOYORI_SRCS "$OUT"/lib/*.o \
   -L"$SDL_PREFIX/lib" -lSDL2 -o "$OUT/${BOARD}_$MAIN"
 
 if [ "$MAIN" = speech_test ]; then
-  mkdir -p "$OUT/speech"
-  "$OUT/${BOARD}_$MAIN" "$OUT/speech" "$ROOT/microsd"
+  mkdir -p "$OUT/speech_$BOARD"
+  "$OUT/${BOARD}_$MAIN" "$OUT/speech_$BOARD" "$ROOT/microsd"
   exit
 fi
 

@@ -5,10 +5,7 @@
 // 読めない予定名は「よていの、じかんです」のように予定名を省いて読み上げる。
 #pragma once
 
-#if defined(BOARD_TAB5)
-
 #include <KoyoriNano.h>
-#include <KoyoriNanoM5.h>
 #include <Preferences.h>
 #include <deque>
 #include <string>
@@ -37,7 +34,6 @@ struct Utterance {
   std::string fallback;   // text を合成できなかったときに代わりに読む文（空なら何もしない）
 };
 
-static KoyoriNanoM5 speechOutput;   // speechVoice より先に置く（参照され続けるため）
 static KoyoriNano   speechVoice;
 static bool speechReady = false;
 static bool speechOn    = true;
@@ -94,6 +90,7 @@ static std::string speechToKana(const std::string& s) {
 //--- 前の文が終わっていれば次の文を始める ---
 static void speechPump() {
   if (!speechReady || speechVoice.isSpeaking()) return;
+  const bool chained = speechActive;   // 直前の文に続けて話すときはチャイムを鳴らさない
   if (speechActive) {
     speechActive = false;
     const std::string error = speechVoice.wait() ? "" : speechVoice.error();
@@ -106,6 +103,7 @@ static void speechPump() {
   speechCurrent = speechQueue.front();
   speechQueue.pop_front();
   Serial.println(String("読み上げ: ") + speechCurrent.text.c_str());
+  if (!chained) board::speakerChime();
   speechVoice.sayAsync(speechCurrent.text.c_str());
   speechActive = true;   // 開始できなかったときも次の呼び出しで失敗として扱う
 }
@@ -139,19 +137,25 @@ static void speechTick(bool valid, const struct tm& t, time_t now) {
 }
 
 //==================== 初期化・切り替え ====================
-//--- I2C を使うため、RTC（Wire1）の初期化より前に呼ぶ ---
+//--- 起動の最初に呼ぶ（RTC の初期化より前）---
 static void speechBegin() {
-  speechReady = speechOutput.begin(false) && speechVoice.begin(speechOutput);
+  speechReady = board::speakerBegin() && speechVoice.begin(board::speaker);
   if (!speechReady) {
     Serial.println("スピーカーを初期化できません");
     return;
   }
-  M5.Speaker.setVolume(board::SPEAKER_VOLUME);
   Preferences prefs;
-  if (prefs.begin("speech", true)) {
+  if (prefs.begin("speech", false)) {
     speechOn = prefs.getBool("on", true);
     prefs.end();
   }
+}
+
+//--- SD の準備ができた後に呼ぶ ---
+static void speechSetup() {
+  if (!speechReady) return;
+  speechReady = board::speakerCheck();
+  if (speechReady) speechLoadReadings();
 }
 
 static void speechToggle() {
@@ -169,13 +173,3 @@ static void speechToggle() {
     speechVoice.stop();
   }
 }
-
-#else   // スピーカーのない機種（SenseCAP Indicator D1）では何もしない
-
-static void speechBegin() {}
-static void speechLoadReadings() {}
-static void speechTick(bool, const struct tm&, time_t) {}
-static void speechToggle() {}
-static void speechSay(const char*) { Serial.println("この機種にはスピーカーがありません"); }
-
-#endif

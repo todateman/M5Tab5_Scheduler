@@ -3,7 +3,10 @@
 #include <vector>
 #include <KoyoriNano.h>
 
-namespace sim { inline std::vector<int16_t> pcm; }   // 直前の1文の音声（24kHz モノラル）
+namespace sim {
+  inline std::vector<int16_t> pcm;            // 直前の1文の音声（モノラル）
+  constexpr uint32_t PCM_RATE = 24000;
+}
 
 class KoyoriNanoM5 : public KoyoriOutput {
 public:

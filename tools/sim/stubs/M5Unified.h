@@ -30,7 +30,7 @@ struct SimTouch {
   SimTouchDetail getDetail() const { return current; }
 };
 
-struct SimSpeaker {
+struct SimSpeaker {   // Tab5 のみ使う
   void setVolume(uint8_t) {}
 };
 

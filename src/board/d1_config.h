@@ -6,9 +6,9 @@ namespace board {
 constexpr int SCREEN_WIDTH  = 480;
 constexpr int SCREEN_HEIGHT = 480;
 constexpr bool HAS_RTC = false;   // バッテリー付き RTC がないため、電源を切ると時刻は失われる
-constexpr bool HAS_SPEAKER = false;   // RP2040 側のブザーだけで、音声は出せない
 
 constexpr const char* SCHEDULE_FILE     = "/schedule.csv";
+constexpr const char* READINGS_FILE     = "/readings.csv";   // 読み上げ用の読み仮名
 constexpr const char* AP_NAME           = "SenseCAP_Setup";
 constexpr const char* BOOT_TITLE        = "スケジュール";
 constexpr const char* CLOCK_NAME        = "時計";
